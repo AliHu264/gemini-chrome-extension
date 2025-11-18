@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "FakeCheck Prototype",
+  "version": "0.0.1",
+  "description": "Displays a FakeCheck UI with a static result (without AI).",
+  "permissions": [],
+  "content_scripts": [
+    {
+      "matches": [ "<all_urls>" ],
+      "js": [ "content.js" ],
+      "css": [ "content.css" ],
+      "run_at": "document_idle"
+    }
+  ]
+}
