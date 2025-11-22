@@ -1,105 +1,154 @@
+
 (function () {
-  const button = document.createElement("button");
-  button.className = "fakecheck-button";
-  button.id = "fakecheckButton";
-  button.innerHTML = '<div class="fakecheck-dot"></div><span>FakeCheck</span>';
+  if (document.getElementById("gemini-extension-root")) return;
 
-  const loading = document.createElement("div");
-  loading.className = "fakecheck-loading";
-  loading.id = "fakecheckLoading";
-  loading.innerHTML =
-    '<div class="fakecheck-spinner"></div><div>Analysiere Auswahl...</div>';
+  const root = document.createElement("div");
+  root.id = "gemini-extension-root";
 
-  const chat = document.createElement("div");
-  chat.className = "fakecheck-chat";
-  chat.id = "fakecheckChat";
-  chat.innerHTML =
-    '<div class="fakecheck-chat-header">' +
-    '<div>' +
-    '<div class="fakecheck-chat-header-title">FakeCheck Assistant</div>' +
-    '<div class="fakecheck-chat-header-subtitle">Prototyp-Result</div>' +
-    '</div>' +
-    '<button class="fakecheck-chat-close" id="fakecheckClose">&times;</button>' +
-    '</div>' +
-    '<div class="fakecheck-chat-body">' +
-    '<div class="fakecheck-chat-bubble" id="fakecheckMessage">' +
-    '<strong>Result: True (Demo)</strong>' +
-    'The highlighted content is treated as true in this prototype.' +
-    '</div>' +
-    '<div class="fakecheck-chat-selected-label">You have checked:</div>' +
-    '<div class="fakecheck-chat-selected" id="fakecheckSelectedText"></div>' +
-    '</div>' +
-    '<div class="fakecheck-chat-footer">This is just a UX demo</div>';
+  root.innerHTML = `
+  
+    <div id="gemini-trigger-btn">
+      <div class="gemini-sparkle"></div>
+      <span>Ask Gemini</span>
+    </div>
 
-  document.body.appendChild(button);
-  document.body.appendChild(loading);
-  document.body.appendChild(chat);
+    <button id="gemini-debug-btn">Debug UI</button>
 
-  const chatClose = chat.querySelector("#fakecheckClose");
-  const chatSelectedText = chat.querySelector("#fakecheckSelectedText");
+    <div id="gemini-chat-window">
+      <div class="gemini-header">
+        <div class="gemini-header-title">Gemini Assistant</div>
+        <button class="gemini-close-btn">&times;</button>
+      </div>
+      
+      <div class="gemini-body" id="gemini-body-content">
+        </div>
+    </div>
+  `;
 
-  let currentSelectionText = "";
+  document.body.appendChild(root);
 
-  function getSelectionInfo() {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-      return null;
-    }
-    const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    const text = sel.toString().trim();
-    if (!text) return null;
-    return { rect: rect, text: text };
+  const triggerBtn = root.querySelector("#gemini-trigger-btn");
+  const debugBtn = root.querySelector("#gemini-debug-btn"); // New Debug Button
+  const chatWindow = root.querySelector("#gemini-chat-window");
+  const chatBody = root.querySelector("#gemini-body-content");
+  const closeBtn = root.querySelector(".gemini-close-btn");
+
+  let currentSelection = "";
+  let isChatOpen = false;
+
+  //ui functions
+  const getLoadingHTML = () => `
+    <div class="gemini-loader-container">
+      <div class="gemini-spinner"></div>
+      <div>Thinking...</div>
+    </div>
+  `;
+
+  const getResultHTML = (text, context) => {
+
+    const converter = new showdown.Converter();
+    const htmlText = converter.makeHtml(text);
+      
+    return `
+      <div class="gemini-response-text">${htmlText}</div>
+      <div class="gemini-context-label">Analyzed Text:</div>
+      <div class="gemini-context-text">"${context}"</div>
+    `;
+
   }
 
-  function showButtonNearSelection() {
-    const info = getSelectionInfo();
-    if (!info) {
-      button.style.display = "none";
-      return;
-    }
-
-    currentSelectionText = info.text;
-
-    const scrollX = window.scrollX || window.pageXOffset;
-    const scrollY = window.scrollY || window.pageYOffset;
-
-    const buttonX = info.rect.left + scrollX;
-    const buttonY = info.rect.top + scrollY - 30;
-
-    button.style.left = buttonX + "px";
-    button.style.top = buttonY + "px";
-    button.style.display = "flex";
+  function showButton(rect) {
+    if (isChatOpen) return;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    triggerBtn.style.display = "flex";
+    triggerBtn.style.top = `${rect.top + scrollY - 40}px`;
+    triggerBtn.style.left = `${rect.left + scrollX}px`;
   }
 
-  document.addEventListener("mouseup", function () {
-    setTimeout(showButtonNearSelection, 10);
+  function hideButton() {
+    triggerBtn.style.display = "none";
+  }
+
+  function openChat(htmlContent) {
+    isChatOpen = true;
+    hideButton();
+    chatBody.innerHTML = htmlContent;
+    chatWindow.style.display = "flex";
+  }
+
+  function closeChat() {
+    isChatOpen = false;
+    chatWindow.style.display = "none";
+  }
+
+  // Event listeners
+
+  // Selection Logic
+  document.addEventListener("mouseup", () => {
+    setTimeout(() => {
+      const selection = window.getSelection();
+      const text = selection.toString().trim();
+      if (text.length > 0) {
+        currentSelection = text;
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        showButton(rect);
+      } else {
+        hideButton();
+      }
+    }, 10);
   });
 
-  document.addEventListener("keyup", function () {
-    setTimeout(showButtonNearSelection, 10);
+  document.addEventListener("scroll", hideButton);
+
+  // Trigger Button Click
+  triggerBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    // Show UI immediately with placeholder
+    openChat(getLoadingHTML());
+    const articleContent = document.body.innerText;
+
+    // Call API
+    chrome.runtime.sendMessage({
+      action: "callGeminiFromButton",
+      text: currentSelection,
+      articleContent: articleContent
+    });
   });
 
-  document.addEventListener("scroll", function () {
-    button.style.display = "none";
+  // debug chatbox
+  debugBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    console.log("Debug button clicked");
+    
+    // open chat with placeholder text
+    openChat(getResultHTML(
+        "This is a placeholder response. If you see this, the UI is working!", 
+        "Debug Button Clicked"
+    ));
   });
 
-  button.addEventListener("click", function () {
-    button.style.display = "none";
-    loading.style.display = "flex";
-    chat.style.display = "none";
+  // Close Button
+  closeBtn.addEventListener("click", closeChat);
 
-    setTimeout(function () {
-      loading.style.display = "none";
-      chatSelectedText.textContent =
-        currentSelectionText.length > 260
-          ? currentSelectionText.slice(0, 260) + "..."
-          : currentSelectionText;
-      chat.style.display = "block";
-    }, 1000);
+  // response handler ---
+  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    
+    if (request.response) {
+        console.log("LLM Response Received in Content Script:", request.response);
+    }
+
+    if (request.action === "displayLLMResponse") {
+      if (request.isLoading) {
+        openChat(getLoadingHTML());
+        return;
+      }
+      openChat(getResultHTML(request.response, request.selectedText));
+    }
   });
 
-  chatClose.addEventListener("click", function () {
-    chat.style.display = "none";
-  });
 })();

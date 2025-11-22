@@ -1,15 +1,31 @@
 {
+  "name": "Fact Checker Extension",
+  "version": "1.0",
   "manifest_version": 3,
-  "name": "FakeCheck Prototype",
-  "version": "0.0.1",
-  "description": "Displays a FakeCheck UI with a static result (without AI).",
-  "permissions": [],
+  "description": "Send highlighted text to an LLM and display the response in a chatbox.",
   "content_scripts": [
-    {
-      "matches": [ "<all_urls>" ],
-      "js": [ "content.js" ],
-      "css": [ "content.css" ],
-      "run_at": "document_idle"
-    }
-  ]
+  {
+    "matches": ["<all_urls>"], 
+    "js": ["showdown.min.js", "content.js"],
+    "css": ["content.css"],
+     "run_at": "document_idle"
+  }
+],
+  "permissions": [
+    "contextMenus",
+    "storage",
+	"activeTab"
+  ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*" 
+  ],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "web_accessible_resources": [
+  {
+    "resources": ["marked.min.js"],
+    "matches": ["<all_urls>"] 
+  }
+]
 }
