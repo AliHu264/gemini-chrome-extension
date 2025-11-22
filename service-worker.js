@@ -23,6 +23,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendToGemini(request.text, sender.tab.id, request.text, articleContent);
     }
 });
+// ... (start of sendToGemini function)
 
 async function sendToGemini(text, tabId, selectedTextForDisplay, articleContent) {
    /*****************************************************************
@@ -74,7 +75,7 @@ async function sendToGemini(text, tabId, selectedTextForDisplay, articleContent)
         return;
     }
     
-    const llmResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    let llmResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
     
     if (!llmResponse) {
         console.error("Unexpected API JSON structure:", data);
@@ -82,8 +83,32 @@ async function sendToGemini(text, tabId, selectedTextForDisplay, articleContent)
         return;
     }
 
-    // Success
-    displayResponse(llmResponse, tabId, selectedTextForDisplay);
+    const groundingMetadata = data.candidates?.[0]?.groundingMetadata;
+
+    let sources = [];
+    if (groundingMetadata && groundingMetadata.groundingChunks) {
+        // 1. Extract the sources
+        sources = groundingMetadata.groundingChunks.map(chunk => ({
+            url: chunk.web.uri,
+            title: chunk.web.title || "No Title Available" 
+        }));
+    }
+
+    // 2. Format the sources as a Markdown list string
+    let sourcesText = '';
+    if (sources.length > 0) {
+        sourcesText += '\n\n**Sources:**\n'; // Use Markdown for bold heading
+        sources.forEach((source, index) => {
+            // Format as a Markdown link: [Title](URL)
+            sourcesText += `${index + 1}. [${source.title}](${source.url})\n`;
+        });
+    }
+
+    // 3. Append the sources text to the LLM response
+    llmResponse = llmResponse + sourcesText;
+
+    // Success - Note: The 'sources' array is no longer needed in displayResponse
+    displayResponse(llmResponse, tabId, selectedTextForDisplay); 
     
   } catch (error) {
     console.error("Gemini API call failed:", error.message || error);
@@ -92,15 +117,14 @@ async function sendToGemini(text, tabId, selectedTextForDisplay, articleContent)
 }
 
 // Function updated to pass selected text and a loading flag
-function displayResponse(llmResponse, tabId, selectedText, isLoading = false) {
+function displayResponse(llmResponse, tabId, selectedText, isLoading = false) { // Removed sources parameter
   chrome.tabs.sendMessage(tabId, {
     action: "displayLLMResponse",
     response: llmResponse,
-    selectedText: selectedText, // Passed to content script
-    isLoading: isLoading // Flag for initial loading state
+    selectedText: selectedText,
+    isLoading: isLoading
+    // Sources are now part of the 'response' text
   }).catch(error => {
     console.warn("Could not send message to tab (content script not ready or tab closed):", error); 
   });
 }
-
-

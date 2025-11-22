@@ -44,19 +44,19 @@
     </div>
   `;
 
-  const getResultHTML = (text, context) => {
+// content.js - Update getResultHTML function
+  const getResultHTML = (text, context) => { 
 
     const converter = new showdown.Converter();
     const htmlText = converter.makeHtml(text);
-      
+    
     return `
       <div class="gemini-response-text">${htmlText}</div>
       <div class="gemini-context-label">Analyzed Text:</div>
       <div class="gemini-context-text">"${context}"</div>
     `;
-
   }
-
+    
   function showButton(rect) {
     if (isChatOpen) return;
     const scrollX = window.scrollX;
@@ -135,7 +135,7 @@
   // Close Button
   closeBtn.addEventListener("click", closeChat);
 
-  // response handler ---
+  // response handler
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     
     if (request.response) {
@@ -143,11 +143,15 @@
     }
 
     if (request.action === "displayLLMResponse") {
-      if (request.isLoading) {
+      const { response, selectedText, isLoading } = request; 
+      
+      if (isLoading) {
         openChat(getLoadingHTML());
         return;
       }
-      openChat(getResultHTML(request.response, request.selectedText));
+      
+      // Pass the sources to the rendering function
+      openChat(getResultHTML(response, selectedText));
     }
   });
 
